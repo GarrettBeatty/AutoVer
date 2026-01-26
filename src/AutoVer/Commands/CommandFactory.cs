@@ -26,8 +26,15 @@ public class CommandFactory(
     IPathManager pathManager
     ) : ICommandFactory
 {
-    private static readonly Option<string> OptionProjectPath = new("--project-path", Directory.GetCurrentDirectory, "Path to the project");
-    private static readonly Option<string> OptionIncrementType = new("--increment-type", IncrementType.Patch.ToString, "Increment type. Available values: Major, Minor, Patch.");
+    private static readonly Option<string> OptionProjectPath = new("--project-path")
+    {
+        Description = "Path to the project",
+        DefaultValueFactory = _ => Directory.GetCurrentDirectory()
+    };
+    private static readonly Option<string> OptionIncrementType = new("--increment-type"){
+        Description = "Increment type. Available values: Major, Minor, Patch.",
+        DefaultValueFactory = _ => nameof(IncrementType.Patch)
+    };
     private static readonly object RootCommandLock = new();
     private static readonly object ChildCommandLock = new();
     
@@ -36,7 +43,6 @@ public class CommandFactory(
         // Name is important to set here to show correctly in the CLI usage help.
         var rootCommand = new RootCommand
         {
-            Name = "AutoVer",
             Description = "An automatic versioning tool for .NET"
         };
         
@@ -56,10 +62,22 @@ public class CommandFactory(
             "version",
             "Perform automated versioning of the specified project(s).");
     
-        Option<bool> skipVersionTagCheckOption = new(new[] { "--skip-version-tag-check" }, $"Skip version tag check and increment projects even if some don't have a {ProjectConstants.VersionTag} tag.");
-        Option<bool> noCommitOption = new(new[] { "--no-commit" }, $"Do not commit changes after versioning.");
-        Option<bool> noTagOption = new(new[] { "--no-tag" }, $"Do not add a Git Tag after versioning.");
-        Option<string> useVersionOption = new("--use-version", "Use a specific version for all projects.");
+        Option<bool> skipVersionTagCheckOption = new("--skip-version-tag-check")
+        {
+            Description = $"Skip version tag check and increment projects even if some don't have a {ProjectConstants.VersionTag} tag."
+        };
+        Option<bool> noCommitOption = new("--no-commit")
+        {
+            Description = "Do not commit changes after versioning."
+        };
+        Option<bool> noTagOption = new("--no-tag")
+        {
+            Description = "Do not add a Git Tag after versioning."
+        };
+        Option<string> useVersionOption = new("--use-version")
+        {
+            Description = "Use a specific version for all projects."
+        };
 
         lock (ChildCommandLock)
         {
@@ -71,16 +89,16 @@ public class CommandFactory(
             versionCommand.Add(useVersionOption);
         }
 
-        versionCommand.SetHandler(async (context) =>
+        versionCommand.SetAction(async (parseResult) =>
         {
             try
             {
-                var optionProjectPath = context.ParseResult.GetValueForOption(OptionProjectPath);
-                var optionIncrementType = context.ParseResult.GetValueForOption(OptionIncrementType);
-                var optionSkipVersionTagCheck = context.ParseResult.GetValueForOption(skipVersionTagCheckOption);
-                var optionNoCommit = context.ParseResult.GetValueForOption(noCommitOption);
-                var optionNoTag = context.ParseResult.GetValueForOption(noTagOption);
-                var optionUseVersion = context.ParseResult.GetValueForOption(useVersionOption);
+                var optionProjectPath = parseResult.GetRequiredValue(OptionProjectPath);
+                var optionIncrementType = parseResult.GetRequiredValue(OptionIncrementType);
+                var optionSkipVersionTagCheck = parseResult.GetValue(skipVersionTagCheckOption);
+                var optionNoCommit = parseResult.GetValue(noCommitOption);
+                var optionNoTag = parseResult.GetValue(noTagOption);
+                var optionUseVersion = parseResult.GetValue(useVersionOption);
                 
                 fileManager.SetCurrentDirectory(optionProjectPath);
                 directoryManager.SetCurrentDirectory(optionProjectPath);
@@ -95,14 +113,14 @@ public class CommandFactory(
                     versionIncrementer);
                 await command.ExecuteAsync(optionProjectPath, optionIncrementType, optionSkipVersionTagCheck, optionNoCommit, optionNoTag, optionUseVersion);
                     
-                context.ExitCode = CommandReturnCodes.Success;
+                return CommandReturnCodes.Success;
             }
             catch (Exception e) when (e.IsExpectedException())
             {
                 toolInteractiveService.WriteErrorLine(string.Empty);
                 toolInteractiveService.WriteErrorLine(e.Message);
                     
-                context.ExitCode = CommandReturnCodes.UserError;
+                return CommandReturnCodes.UserError;
             }
             catch (Exception e)
             {
@@ -111,7 +129,7 @@ public class CommandFactory(
                     "Unhandled exception.\r\nThis is a bug.\r\nPlease copy the stack trace below and file a bug at https://github.com/philasmar/autover. " +
                     e.PrettyPrint());
                     
-                context.ExitCode = CommandReturnCodes.UnhandledException;
+                return CommandReturnCodes.UnhandledException;
             }
         });
 
@@ -124,10 +142,19 @@ public class CommandFactory(
             "changelog",
             "Create a changelog for the versioned repository.");
     
-        Option<bool> outputToConsoleOption = new(new[] { "--output-to-console" }, $"Output the changelog to the console.");
-        Option<bool> releaseNameOption = new(new[] { "--release-name" }, $"Gets the name of the current release.");
-        Option<bool> tagNameOption = new(new[] { "--tag-name" }, $"Gets the name of the current GitHub tag.");
-
+        Option<bool> outputToConsoleOption = new("--output-to-console")
+        {
+            Description = "Output the changelog to the console."
+        };
+        Option<bool> releaseNameOption = new("--release-name")
+        {
+            Description = "Gets the name of the current release."
+        };
+        Option<bool> tagNameOption = new("--tag-name")
+        {
+            Description = "Gets the name of the current GitHub tag."
+        };
+        
         lock (ChildCommandLock)
         {
             changelogCommand.Add(OptionProjectPath);
@@ -137,15 +164,15 @@ public class CommandFactory(
             changelogCommand.Add(tagNameOption);
         }
 
-        changelogCommand.SetHandler(async (context) =>
+        changelogCommand.SetAction(async (parseResult) =>
         {
             try
             {
-                var optionProjectPath = context.ParseResult.GetValueForOption(OptionProjectPath);
-                var optionIncrementType = context.ParseResult.GetValueForOption(OptionIncrementType);
-                var optionOutputToConsole = context.ParseResult.GetValueForOption(outputToConsoleOption);
-                var optionReleaseName = context.ParseResult.GetValueForOption(releaseNameOption);
-                var optionTagName = context.ParseResult.GetValueForOption(tagNameOption);
+                var optionProjectPath = parseResult.GetRequiredValue(OptionProjectPath);
+                var optionIncrementType = parseResult.GetRequiredValue(OptionIncrementType);
+                var optionOutputToConsole = parseResult.GetValue(outputToConsoleOption);
+                var optionReleaseName = parseResult.GetValue(releaseNameOption);
+                var optionTagName = parseResult.GetValue(tagNameOption);
 
                 fileManager.SetCurrentDirectory(optionProjectPath);
                 directoryManager.SetCurrentDirectory(optionProjectPath);
@@ -154,14 +181,14 @@ public class CommandFactory(
                 var command = new ChangelogCommand(configurationManager, gitHandler, changelogHandler, toolInteractiveService, versionHandler);
                 await command.ExecuteAsync(optionProjectPath, optionIncrementType, optionOutputToConsole, optionReleaseName, optionTagName);
                     
-                context.ExitCode = CommandReturnCodes.Success;
+                return CommandReturnCodes.Success;
             }
             catch (Exception e) when (e.IsExpectedException())
             {
                 toolInteractiveService.WriteErrorLine(string.Empty);
                 toolInteractiveService.WriteErrorLine(e.Message);
                     
-                context.ExitCode = CommandReturnCodes.UserError;
+                return CommandReturnCodes.UserError;
             }
             catch (Exception e)
             {
@@ -170,7 +197,7 @@ public class CommandFactory(
                     "Unhandled exception.\r\nThis is a bug.\r\nPlease copy the stack trace below and file a bug at https://github.com/philasmar/autover. " +
                     e.PrettyPrint());
                     
-                context.ExitCode = CommandReturnCodes.UnhandledException;
+                return CommandReturnCodes.UnhandledException;
             }
         });
 
@@ -183,8 +210,14 @@ public class CommandFactory(
             "change",
             "Create a change file that contains information on the current changes.");
         
-        Option<string> projectNameOption = new(["--project-name"], "The name of the project to add a change to.");
-        Option<string> messageOption = new(["-m", "--message"], "The change message for a given project.");
+        Option<string> projectNameOption = new("--project-name")
+        {
+            Description = "The name of the project to add a change to."
+        };
+        Option<string> messageOption = new("--message", "-m")
+        {
+            Description = "The change message for a given project."
+        };
         
         lock (ChildCommandLock)
         {
@@ -194,14 +227,14 @@ public class CommandFactory(
             changeCommand.Add(messageOption);
         }
         
-        changeCommand.SetHandler(async (context) =>
+        changeCommand.SetAction(async (parseResult) =>
         {
             try
             {
-                var optionProjectPath = context.ParseResult.GetValueForOption(OptionProjectPath);
-                var optionIncrementType = context.ParseResult.GetValueForOption(OptionIncrementType);
-                var optionProjectName = context.ParseResult.GetValueForOption(projectNameOption);
-                var optionMessage = context.ParseResult.GetValueForOption(messageOption);
+                var optionProjectPath = parseResult.GetRequiredValue(OptionProjectPath);
+                var optionIncrementType = parseResult.GetRequiredValue(OptionIncrementType);
+                var optionProjectName = parseResult.GetValue(projectNameOption);
+                var optionMessage = parseResult.GetValue(messageOption);
 
                 fileManager.SetCurrentDirectory(optionProjectPath);
                 directoryManager.SetCurrentDirectory(optionProjectPath);
@@ -210,14 +243,14 @@ public class CommandFactory(
                 var command = new ChangeCommand(configurationManager, toolInteractiveService, changeFileHandler);
                 await command.ExecuteAsync(optionProjectPath, optionIncrementType, optionProjectName, optionMessage);
                     
-                context.ExitCode = CommandReturnCodes.Success;
+                return CommandReturnCodes.Success;
             }
             catch (Exception e) when (e.IsExpectedException())
             {
                 toolInteractiveService.WriteErrorLine(string.Empty);
                 toolInteractiveService.WriteErrorLine(e.Message);
                     
-                context.ExitCode = CommandReturnCodes.UserError;
+                return CommandReturnCodes.UserError;
             }
             catch (Exception e)
             {
@@ -226,7 +259,7 @@ public class CommandFactory(
                     "Unhandled exception.\r\nThis is a bug.\r\nPlease copy the stack trace below and file a bug at https://github.com/philasmar/autover. " +
                     e.PrettyPrint());
                     
-                context.ExitCode = CommandReturnCodes.UnhandledException;
+                return CommandReturnCodes.UnhandledException;
             }
         });
 

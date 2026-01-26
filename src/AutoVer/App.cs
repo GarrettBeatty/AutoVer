@@ -1,4 +1,3 @@
-using System.CommandLine;
 using System.Text;
 using AutoVer.Commands;
 using AutoVer.Services;
@@ -22,7 +21,9 @@ public class App(
             
             args = new[] { "-h" };
         }
+        
+        var parseResult = commandFactory.BuildRootCommand().Parse(args);
 
-        return await commandFactory.BuildRootCommand().InvokeAsync(args);
+        return await parseResult.InvokeAsync();
     }
 }
